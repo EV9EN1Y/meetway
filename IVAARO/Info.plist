@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>YandexLoginSDK</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yx547697fe6e9d46ea9a7e538922d1425d</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>yandexauth</string>
+		<string>yandexauth2</string>
+		<string>yandexauth4</string>
+	</array>
+	<key>NSUserNotificationsUsageDescription</key>
+	<string>Получайте уведомления о новых сообщениях в чатах, реакциях на ваши посты и важных обновлениях</string>
+	<key>UNUserNotificationCenterUsageDescription</key>
+	<string>Уведомления помогут вам быть в курсе новых сообщений и активности других пользователей</string>
+	<key>UNAuthorizationOptions</key>
+	<array>
+		<string>alert</string>
+		<string>badge</string>
+		<string>sound</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+		<string>fetch</string>
+		<string>processing</string>
+		<string>audio</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).background-chat-check</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).message-polling</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).notification-check</string>
+	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Приложение запрашивает доступ к фото для загрузки аватарок профиля и фотографий посещенных мест</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Приложение может сохранять изображения в вашу фото-библиотеку</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Приложение запрашивает доступ к камере для создания фотографий профиля и мест</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Приложение запрашивает доступ к микрофону для записи голосовых сообщений</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Приложение использует геолокацию для отметки посещенных мест на карте</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Приложение использует геолокацию в фоновом режиме для работы с картами</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Приложение запрашивает доступ к контактам для поиска друзей в приложении</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>storage.yandexcloud.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSTemporaryExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>&quot;Приложение использует Face ID для защиты ваших чатов и личной информации&quot;</string>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
+</dict>
+</plist>

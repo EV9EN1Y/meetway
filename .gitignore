@@ -1,0 +1,66 @@
+# === macOS System ===
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# === Xcode ===
+build/
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.xcuserstate
+*.xcuserdatad/
+*.xcworkspace
+!default.xcworkspace
+xcshareddata/
+xcuserdata/
+DerivedData/
+*.moved-aside
+*.xccheckout
+*.xcov
+*.xccovreport
+*.xccovarchive
+
+# === Swift Package Manager ===
+.swiftpm/
+.build/
+swiftpm/
+
+# === CocoaPods ===
+Pods/
+# Podfile.lock можно хранить, а можно нет. Решают команды.
+# Ниже строки закомментированы — раскомментируйте, если не хотите хранить:
+# Podfile.lock
+
+# === Carthage ===
+Carthage/
+Carthage/Build
+
+# === Fastlane ===
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+
+# === Документация, генерируемая Xcode ===
+*.dSYM.zip
+*.dSYM
+
+# === Секреты и конфиги с ключами (НЕ храним даже в приватном репо) ===
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.xcconfig
+GoogleService-Info.plist
+firebase.json
+.firebaserc
+.env
+.env.*
+
+# === Ваши находки MASTG — сюда можно добавить файлы с известными секретами ===
+# (но лучше удалить их из кода, а не просто игнорировать)
+# aws_keys.swift
+# salt.swift
