@@ -9,5 +9,3 @@ test-job:
   image: alpine:latest
   script:
     - echo "Hello from GitLab Runner!"
-    - echo "🍺 все работает, едем дальше"
-    - echo "CI/CD работает на сервере Cloud.ru"
