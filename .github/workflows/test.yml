@@ -1,10 +1,14 @@
-name: Test Runner
+name: CI/CD Security Pipeline
 
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
 jobs:
+
+  # Задание 1: тестовое (твой старый код)
   test:
     runs-on: self-hosted
     steps:
@@ -12,3 +16,18 @@ jobs:
         uses: actions/checkout@v4
       - name: Say hello
         run: echo "Hello from Cloud.ru server!"
+
+  # Задание 2: Semgrep SAST (новое)
+  semgrep:
+    runs-on: self-hosted
+    container:
+      image: semgrep/semgrep
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Run Semgrep
+        run: semgrep scan --config auto --sarif --output semgrep.sarif
+      - name: Upload results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
