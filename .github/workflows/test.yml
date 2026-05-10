@@ -6,9 +6,12 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+  security-events: write
+
 jobs:
 
-  # Задание 1: тестовое (твой старый код)
   test:
     runs-on: self-hosted
     steps:
@@ -17,7 +20,6 @@ jobs:
       - name: Say hello
         run: echo "Hello from Cloud.ru server!"
 
-  # Задание 2: Semgrep SAST (новое)
   semgrep:
     runs-on: self-hosted
     container:
