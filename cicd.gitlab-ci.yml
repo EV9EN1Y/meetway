@@ -1,0 +1,13 @@
+stages:
+  - test
+
+test-job:
+  stage: test
+  tags:
+    - docker
+    - ios-sast
+  image: alpine:latest
+  script:
+    - echo "Hello from GitLab Runner!"
+    - echo "🍺 все работает, едем дальше"
+    - echo "CI/CD работает на сервере Cloud.ru"
