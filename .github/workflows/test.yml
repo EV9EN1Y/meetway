@@ -34,23 +34,21 @@ jobs:
           semgrep scan \
             --config /semgrep-rules \
             --error \
-            --text \
-            --verbose \
-            --output semgrep.txt \
-            --max-target-bytes 0 \
-            --no-git-ignore
-          
-          echo "==== SEMGREP RESULTS ===="
-          cat semgrep.txt
-          echo "==== END OF RESULTS ===="
-          
-          semgrep scan \
-            --config /semgrep-rules \
-            --error \
             --sarif \
             --output semgrep.sarif \
             --max-target-bytes 0 \
             --no-git-ignore
+          
+          # Устанавливаем jq и выводим результаты
+          apt-get update && apt-get install -y jq
+          
+          if [ -f semgrep.sarif ] && [ "$(cat semgrep.sarif | jq '.runs[0].results | length')" -gt 0 ]; then
+            echo "==== VULNERABILITIES FOUND ===="
+            cat semgrep.sarif | jq -r '.runs[0].results[] | "Rule: \(.ruleId)\nFile: \(.locations[0].physicalLocation.artifactLocation.uri)\nLine: \(.locations[0].physicalLocation.region.startLine)\nMessage: \(.message.text)\n---"'
+            exit 1
+          else
+            echo "No vulnerabilities found"
+          fi
       - name: Upload SARIF results
         uses: actions/upload-artifact@v4
         with:
