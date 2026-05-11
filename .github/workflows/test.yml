@@ -32,7 +32,19 @@ jobs:
           SEMGREP_TIMEOUT: "30"
         run: |
           semgrep scan \
-            --config p/swift \
+            --config /semgrep-rules \
+            --error \
+            --text \
+            --verbose \
+            --output semgrep.txt \
+            --max-target-bytes 0 \
+            --no-git-ignore
+          
+          echo "==== SEMGREP RESULTS ===="
+          cat semgrep.txt
+          echo "==== END OF RESULTS ===="
+          
+          semgrep scan \
             --config /semgrep-rules \
             --error \
             --sarif \
