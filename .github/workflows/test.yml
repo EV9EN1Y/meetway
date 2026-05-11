@@ -16,75 +16,16 @@ jobs:
         uses: actions/checkout@v4
       
       - name: Run MobSF scan
-        id: scan
         run: |
           echo "🔥 Running MobSF iOS security scan..."
           
-          # Запускаем сканирование
           mobsfscan . --type ios --json -o results.json
           mobsfscan . --type ios --html -o report.html
           
           echo ""
           echo "========== PARSING RESULTS =========="
           
-          # Парсим JSON анализируем WARNING уровень
-          python3 << 'PYTHON_SCRIPT'
-import json
-import sys
-
-# Читаем результаты
-with open('results.json', 'r') as f:
-    data = json.load(f)
-
-results = data.get('results', {})
-critical_rules = []
-warning_count = 0
-
-print("\n🔍 Анализ найденных уязвимостей:\n")
-print("┌─────────────────────────────────────────────────────────────────┐")
-print("│ WARNING (Критичные)                                             │")
-print("├─────────────────────────────────────────────────────────────────┤")
-
-for rule_name, rule_data in results.items():
-    severity = rule_data.get('metadata', {}).get('severity', 'UNKNOWN')
-    
-    if severity == 'WARNING':
-        warning_count += 1
-        description = rule_data.get('metadata', {}).get('description', 'No description')
-        files = rule_data.get('files', [])
-        
-        print(f"│")
-        print(f"│ ⚠️  [{severity}] {rule_name}")
-        print(f"│    📝 {description[:70]}...")
-        print(f"│    📁 Найдено в {len(files)} файлах:")
-        
-        for f in files[:3]:  # Показываем первые 3 файла
-            file_path = f.get('file_path', 'unknown')
-            line_num = f.get('line_number', '?')
-            print(f"│       - {file_path}:{line_num}")
-        
-        if len(files) > 3:
-            print(f"│       ... и еще {len(files) - 3} мест")
-        print(f"│")
-        critical_rules.append(rule_name)
-
-print("└─────────────────────────────────────────────────────────────────┘")
-print(f"\n📊 Статистика:")
-print(f"   🔴 WARNING уязвимостей: {warning_count}")
-print(f"   🟢 INFO уязвимостей: {len(results) - warning_count}")
-
-# Сохраняем результат для следующего шага
-with open('scan_result.txt', 'w') as f:
-    f.write(str(warning_count))
-
-if warning_count > 0:
-    print("\n❌❌❌ ПАЙПЛАЙН УПАЛ! Найдены реальные уязвимости уровня WARNING!")
-    print("📋 Список проблем: " + ", ".join(critical_rules))
-    sys.exit(1)
-else:
-    print("\n✅ ПАЙПЛАЙН ПРОШЕЛ! Критичных уязвимостей не найдено.")
-    sys.exit(0)
-PYTHON_SCRIPT
+          python3 parse_mobsf.py
       
       - name: Upload reports
         uses: actions/upload-artifact@v4
@@ -94,12 +35,3 @@ PYTHON_SCRIPT
           path: |
             results.json
             report.html
-      
-      - name: Scan status
-        if: always()
-        run: |
-          if [ -f scan_result.txt ] && [ "$(cat scan_result.txt)" -gt 0 ]; then
-            echo "::error::Найдено $(cat scan_result.txt) WARNING уязвимостей! Смотри артефакты."
-          else
-            echo "::notice::Сканирование завершено. WARNING уязвимостей не найдено."
-          fi
