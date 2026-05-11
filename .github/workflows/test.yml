@@ -38,15 +38,9 @@ jobs:
             --sarif \
             --output semgrep.sarif \
             --max-target-bytes 0 \
-            --no-git-ignore \
-            2>&1 | tee semgrep-full.log
+            --no-git-ignore
       - name: Upload SARIF results
         uses: actions/upload-artifact@v4
         with:
           name: semgrep-results
           path: semgrep.sarif
-      - name: Upload full scan log
-        uses: actions/upload-artifact@v4
-        with:
-          name: semgrep-full-log
-          path: semgrep-full.log
