@@ -1,109 +1,97 @@
-name: CI/CD Security Pipeline with MobSF
+name: MobSF Security Scan
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:  # чтобы можно было запустить вручную
 
 jobs:
-  
-  # Тестовый джоб - приветствие
-  test:
-    runs-on: self-hosted
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Say hello
-        run: echo "Hello from Cloud.ru server!"
-  
-  # ГЛАВНЫЙ ДЖОБ - MobSF Security Scan
   mobsf-scan:
     runs-on: self-hosted
-    
-    container:
-      image: mobsf/mobsf:latest
-      options: --user root
+    # НЕТ container: - работаем прямо на хосте
     
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
       
-      - name: Fix permissions for checkout
+      - name: Run MobSF scan on iOS code
+        id: scan
         run: |
-          chmod -R 777 /__w/_temp 2>/dev/null || true
-          chmod -R 777 /home/user1/actions-runner/_work 2>/dev/null || true
-      
-      - name: Install dependencies
-        run: |
-          apt-get update && apt-get install -y jq python3-pip
-          pip3 install mobsfscan --break-system-packages || pip3 install mobsfscan
-      
-      - name: Run MobSF static analysis
-        id: mobsf_scan
-        run: |
-          echo "🔥 Starting MobSF scan on iOS source code..."
-          
-          # Создаем папку для результатов
-          mkdir -p /tmp/mobsf-results
-          
-          # Запускаем MobSF scan (правильная команда)
-          python3 -m mobsfscan . \
-            --html -o /tmp/mobsf-results/mobsf_report.html \
-            --json -o /tmp/mobsf-results/mobsf_results.json \
-            --verbose \
-            --exit-zero 2>&1 | tee /tmp/mobsf-results/mobsf_console.log
-          
-          # Копируем результаты в рабочую директорию
-          cp /tmp/mobsf-results/* . 2>/dev/null || true
-          
-          # ВЫВОД В ЛОГИ (как ты просил)
-          echo ""
-          echo "========== MOBSF SCAN RESULTS =========="
+          echo "🔥 Starting MobSF iOS security scan..."
           echo ""
           
-          if [ -f mobsf_results.json ] && [ -s mobsf_results.json ]; then
-            TOTAL_ISSUES=$(jq '.results | length' mobsf_results.json 2>/dev/null || echo "0")
-            echo "📊 Total issues found: $TOTAL_ISSUES"
+          # Запускаем сканирование
+          mobsfscan . \
+            --type ios \
+            --json \
+            --output mobsf_results.json \
+            --exit-warning \
+            --verbose 2>&1 | tee mobsf_console.log
+          
+          # Второй проход для HTML отчета (человекочитаемый)
+          mobsfscan . \
+            --type ios \
+            --html \
+            --output mobsf_report.html \
+            --verbose 2>&1 >> mobsf_console.log || true
+          
+          echo ""
+          echo "========== SCAN RESULTS =========="
+          echo ""
+          
+          # Показываем результаты прямо в логах GitHub
+          if [ -f mobsf_results.json ]; then
+            TOTAL=$(jq '.results | length' mobsf_results.json 2>/dev/null || echo "0")
+            HIGH=$(jq '[.results[] | select(.severity == "high")] | length' mobsf_results.json 2>/dev/null || echo "0")
+            MEDIUM=$(jq '[.results[] | select(.severity == "medium")] | length' mobsf_results.json 2>/dev/null || echo "0")
+            LOW=$(jq '[.results[] | select(.severity == "low")] | length' mobsf_results.json 2>/dev/null || echo "0")
+            WARNING=$(jq '[.results[] | select(.severity == "warning")] | length' mobsf_results.json 2>/dev/null || echo "0")
+            
+            echo "📊 SUMMARY:"
+            echo "   🔴 HIGH:    $HIGH"
+            echo "   🟠 MEDIUM:  $MEDIUM"
+            echo "   🟡 LOW:     $LOW"
+            echo "   ⚠️ WARNING: $WARNING"
+            echo "   📦 TOTAL:   $TOTAL"
             echo ""
             
-            if [ "$TOTAL_ISSUES" -gt 0 ]; then
-              echo "❌ VULNERABILITIES DETECTED:"
+            # Если есть HIGH - показываем их отдельно
+            if [ "$HIGH" -gt 0 ]; then
+              echo "❌❌❌ HIGH SEVERITY ISSUES:"
               echo ""
-              jq -r '.results[] | "  [\(.severity | ascii_upcase)] \(.rule_id)\n    📁 \(.metadata.file_path // "unknown"):\(.metadata.start_line // "?")\n    📝 \(.metadata.description // "No description")\n"' mobsf_results.json 2>/dev/null || echo "  (Error parsing JSON)"
-            else
-              echo "✅ No security issues found by MobSF"
+              jq -r '.results[] | select(.severity == "high") | "  • \(.rule_id)\n    📁 \(.metadata.file_path // "unknown"):\(.metadata.start_line // "?")\n    📝 \(.metadata.description // "No description")\n"' mobsf_results.json
+            fi
+            
+            # MEDIUM показываем если есть
+            if [ "$MEDIUM" -gt 0 ]; then
+              echo "🟠 MEDIUM SEVERITY ISSUES:"
+              echo ""
+              jq -r '.results[] | select(.severity == "medium") | "  • \(.rule_id)\n    📁 \(.metadata.file_path // "unknown"):\(.metadata.start_line // "?")\n"' mobsf_results.json
             fi
           else
-            echo "⚠️ No results file or empty results"
-            echo "Showing console log instead:"
-            echo ""
-            cat mobsf_console.log 2>/dev/null || echo "No log file"
+            echo "⚠️ No results file generated!"
+            cat mobsf_console.log
           fi
           
           echo ""
-          echo "========== END OF MOBSF RESULTS =========="
-          echo ""
+          echo "========== END OF RESULTS =========="
       
-      - name: Check for HIGH severity issues
-        id: check_results
+      - name: Check for HIGH severity (fail the pipeline)
         run: |
-          if [ -f mobsf_results.json ] && [ -s mobsf_results.json ]; then
+          if [ -f mobsf_results.json ]; then
             HIGH_COUNT=$(jq '[.results[] | select(.severity == "high")] | length' mobsf_results.json 2>/dev/null || echo "0")
-            MEDIUM_COUNT=$(jq '[.results[] | select(.severity == "medium")] | length' mobsf_results.json 2>/dev/null || echo "0")
-            
-            echo "🔴 HIGH severity issues: $HIGH_COUNT"
-            echo "🟠 MEDIUM severity issues: $MEDIUM_COUNT"
             
             if [ "$HIGH_COUNT" -gt 0 ]; then
-              echo ""
-              echo "❌❌❌ BUILD FAILED: Found $HIGH_COUNT HIGH severity security issues!"
+              echo "❌❌❌ Found $HIGH_COUNT HIGH severity security issues!"
+              echo "Pipeline FAILED. Check artifacts for details."
               exit 1
+            else
+              echo "✅ No HIGH severity issues found. Pipeline passed."
             fi
-            
-            echo "✅ No HIGH severity issues, build can proceed"
           else
-            echo "⚠️ Could not parse results, continuing build"
+            echo "⚠️ Could not find results file - continuing but check manually"
           fi
       
       - name: Upload HTML report
