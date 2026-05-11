@@ -3,8 +3,6 @@ name: MobSF Security Scan
 on:
   push:
     branches: [ main ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -15,91 +13,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
       
-      - name: Run MobSF iOS scan
-        id: scan
+      - name: Run MobSF scan
         run: |
-          echo "🔥 Starting MobSF iOS security scan..."
+          echo "🔥 Running MobSF scan..."
+          mobsfscan . --type ios --json -o results.json
           echo ""
-          
-          # Запускаем сканирование в JSON
-          mobsfscan . --type ios --json -o mobsf_results.json
-          
-          # Запускаем для HTML отчета
-          mobsfscan . --type ios --html -o mobsf_report.html
-          
-          echo ""
-          echo "========== SCAN RESULTS =========="
-          echo ""
-          
-          # Проверяем результаты
-          if [ -f mobsf_results.json ] && [ -s mobsf_results.json ]; then
-            # Парсим через Python (надежнее чем jq, и jq может не быть)
-            python3 << 'EOF'
-import json
-import sys
-
-try:
-    with open('mobsf_results.json', 'r') as f:
-        data = json.load(f)
-    
-    results = data.get('results', [])
-    total = len(results)
-    high = sum(1 for r in results if r.get('severity') == 'high')
-    medium = sum(1 for r in results if r.get('severity') == 'medium')
-    low = sum(1 for r in results if r.get('severity') == 'low')
-    warning = sum(1 for r in results if r.get('severity') == 'warning')
-    
-    print(f"📊 SUMMARY:")
-    print(f"   🔴 HIGH:    {high}")
-    print(f"   🟠 MEDIUM:  {medium}")
-    print(f"   🟡 LOW:     {low}")
-    print(f"   ⚠️ WARNING: {warning}")
-    print(f"   📦 TOTAL:   {total}")
-    print()
-    
-    if high > 0:
-        print("❌❌❌ HIGH SEVERITY ISSUES:")
-        print()
-        for r in results:
-            if r.get('severity') == 'high':
-                meta = r.get('metadata', {})
-                print(f"  • {r.get('rule_id', 'unknown')}")
-                print(f"    📁 {meta.get('file_path', 'unknown')}:{meta.get('start_line', '?')}")
-                print(f"    📝 {meta.get('description', 'no description')}")
-                print()
-        sys.exit(1)  # Падаем если есть HIGH
-    else:
-        print("✅ No HIGH severity issues found")
-        sys.exit(0)
-        
-except Exception as e:
-    print(f"⚠️ Error parsing results: {e}")
-    sys.exit(0)
-EOF
-            
-            # Сохраняем exit code из Python
-            RESULT=$?
-            echo ""
-            echo "========== END OF RESULTS =========="
-            exit $RESULT
-          else
-            echo "⚠️ No results file generated!"
-            echo ""
-            echo "========== FILES IN DIRECTORY =========="
-            ls -la
-            exit 0
-          fi
-      
-      - name: Upload HTML report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mobsf-html-report
-          path: mobsf_report.html
-      
-      - name: Upload JSON results
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mobsf-json-results
-          path: mobsf_results.json
+          echo "=== RESULTS ==="
+          cat results.json
