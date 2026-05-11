@@ -23,22 +23,11 @@ jobs:
           # HTML отчет (для людей)
           mobsfscan . --type ios --html -o report.html
           
-          # Краткое резюме в логи
+          # Краткое резюме в логи (через grep, без Python)
           echo ""
           echo "========== QUICK SUMMARY =========="
-          python3 -c "
-import json
-with open('results.json') as f:
-    data = json.load(f)
-    results = data.get('results', {})
-    total_issues = len([v for v in results.values() if 'files' in v])
-    print(f'Total issue types found: {total_issues}')
-    for rule, info in results.items():
-        if 'files' in info:
-            severity = info.get('metadata', {}).get('severity', 'UNKNOWN')
-            files_cnt = len(info.get('files', []))
-            print(f'  [{severity}] {rule}: {files_cnt} occurrence(s)')
-"
+          echo "Total issues found:"
+          grep -E '"(ios_[a-z_]+)":' results.json | head -20 || echo "No issues parsed"
       
       - name: Upload reports
         uses: actions/upload-artifact@v4
