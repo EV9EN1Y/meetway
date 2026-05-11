@@ -32,9 +32,9 @@ jobs:
           SEMGREP_TIMEOUT: "30"
         run: |
           semgrep scan \
-            --config auto \
             --config p/swift \
             --config /semgrep-rules \
+            --lang swift \
             --sarif \
             --output semgrep.sarif \
             --max-target-bytes 0 \
