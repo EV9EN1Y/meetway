@@ -8,123 +8,119 @@ on:
 
 jobs:
   
-  # Тестовый джоб - приветствие (чисто для проверки связи)
+  # Тестовый джоб - приветствие
   test:
     runs-on: self-hosted
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
       - name: Say hello
-        run: echo "Hello from Cloud.ru server! MobSF incoming..."
+        run: echo "Hello from Cloud.ru server!"
   
   # ГЛАВНЫЙ ДЖОБ - MobSF Security Scan
   mobsf-scan:
     runs-on: self-hosted
     
-    # Используем официальный образ MobSF с Docker Hub
     container:
-      image: opensecurity/mobile-security-framework-mobsf:latest
-      options: --user root  # нужно для прав на запись артефактов
+      image: mobsf/mobsf:latest
+      options: --user root
     
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
       
-      - name: Install dependencies (jq for JSON parsing)
+      - name: Fix permissions for checkout
         run: |
-          apt-get update && apt-get install -y jq
+          chmod -R 777 /__w/_temp 2>/dev/null || true
+          chmod -R 777 /home/user1/actions-runner/_work 2>/dev/null || true
       
-      - name: Run MobSF static analysis on source code
+      - name: Install dependencies
+        run: |
+          apt-get update && apt-get install -y jq python3-pip
+          pip3 install mobsfscan --break-system-packages || pip3 install mobsfscan
+      
+      - name: Run MobSF static analysis
         id: mobsf_scan
         run: |
           echo "🔥 Starting MobSF scan on iOS source code..."
           
-          # Запускаем MobSF scan на всю папку с кодом
-          # --html создает читаемый отчет
-          # --json нужен для парсинга результатов
-          mobsfscan . \
-            --html -o mobsf_report.html \
-            --json -o mobsf_results.json \
-            --verbose \
-            --exit-zero  # не падаем сразу, потом сами обработаем результаты
+          # Создаем папку для результатов
+          mkdir -p /tmp/mobsf-results
           
-          # Показываем результаты в ЛОГАХ (то что ты просил)
+          # Запускаем MobSF scan (правильная команда)
+          python3 -m mobsfscan . \
+            --html -o /tmp/mobsf-results/mobsf_report.html \
+            --json -o /tmp/mobsf-results/mobsf_results.json \
+            --verbose \
+            --exit-zero 2>&1 | tee /tmp/mobsf-results/mobsf_console.log
+          
+          # Копируем результаты в рабочую директорию
+          cp /tmp/mobsf-results/* . 2>/dev/null || true
+          
+          # ВЫВОД В ЛОГИ (как ты просил)
           echo ""
           echo "========== MOBSF SCAN RESULTS =========="
           echo ""
           
-          # Если json файл создался - выводим красиво в логи
-          if [ -f mobsf_results.json ]; then
+          if [ -f mobsf_results.json ] && [ -s mobsf_results.json ]; then
             TOTAL_ISSUES=$(jq '.results | length' mobsf_results.json 2>/dev/null || echo "0")
             echo "📊 Total issues found: $TOTAL_ISSUES"
             echo ""
             
-            # Выводим каждую найденную проблему в логи
             if [ "$TOTAL_ISSUES" -gt 0 ]; then
               echo "❌ VULNERABILITIES DETECTED:"
               echo ""
-              jq -r '.results[] | "  [\(.severity | ascii_upcase)] \(.rule_id)\n    📁 \(.metadata.file_path):\(.metadata.start_line)\n    📝 \(.metadata.description)\n"' mobsf_results.json 2>/dev/null
+              jq -r '.results[] | "  [\(.severity | ascii_upcase)] \(.rule_id)\n    📁 \(.metadata.file_path // "unknown"):\(.metadata.start_line // "?")\n    📝 \(.metadata.description // "No description")\n"' mobsf_results.json 2>/dev/null || echo "  (Error parsing JSON)"
             else
               echo "✅ No security issues found by MobSF"
             fi
           else
-            echo "⚠️ JSON results file not created, check mobsfscan output above"
+            echo "⚠️ No results file or empty results"
+            echo "Showing console log instead:"
+            echo ""
+            cat mobsf_console.log 2>/dev/null || echo "No log file"
           fi
           
           echo ""
           echo "========== END OF MOBSF RESULTS =========="
           echo ""
-          
-          # Также сохраняем текстовый лог для архива
-          mobsfscan . --verbose --exit-zero 2>&1 | tee mobsf_console.log
       
-      - name: Check if critical issues found
+      - name: Check for HIGH severity issues
         id: check_results
         run: |
-          # Решаем, падать ли пайплайну
-          # Eсть опция: падать при HIGH и MEDIUM, или только при HIGH
-          
-          if [ -f mobsf_results.json ]; then
+          if [ -f mobsf_results.json ] && [ -s mobsf_results.json ]; then
             HIGH_COUNT=$(jq '[.results[] | select(.severity == "high")] | length' mobsf_results.json 2>/dev/null || echo "0")
             MEDIUM_COUNT=$(jq '[.results[] | select(.severity == "medium")] | length' mobsf_results.json 2>/dev/null || echo "0")
             
             echo "🔴 HIGH severity issues: $HIGH_COUNT"
             echo "🟠 MEDIUM severity issues: $MEDIUM_COUNT"
             
-            # Падаем, если есть хотя бы один HIGH-риск
             if [ "$HIGH_COUNT" -gt 0 ]; then
               echo ""
               echo "❌❌❌ BUILD FAILED: Found $HIGH_COUNT HIGH severity security issues!"
-              echo "Check the artifacts for detailed report."
               exit 1
             fi
             
-            # Можно раскомментить если хочешь падать и на MEDIUM
-            # if [ "$MEDIUM_COUNT" -gt 0 ]; then
-            #   echo "❌ BUILD FAILED: Found $MEDIUM_COUNT MEDIUM severity issues"
-            #   exit 1
-            # fi
-            
             echo "✅ No HIGH severity issues, build can proceed"
           else
-            echo "⚠️ Could not parse results, but continuing build"
+            echo "⚠️ Could not parse results, continuing build"
           fi
       
-      - name: Upload HTML report as artifact
+      - name: Upload HTML report
         uses: actions/upload-artifact@v4
-        if: always()  # загружаем даже если пайплайн упал
+        if: always()
         with:
           name: mobsf-html-report
           path: mobsf_report.html
       
-      - name: Upload JSON results as artifact
+      - name: Upload JSON results
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mobsf-json-results
           path: mobsf_results.json
       
-      - name: Upload console log as artifact
+      - name: Upload console log
         uses: actions/upload-artifact@v4
         if: always()
         with:
