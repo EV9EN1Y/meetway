@@ -15,8 +15,36 @@ jobs:
       
       - name: Run MobSF scan
         run: |
-          echo "🔥 Running MobSF scan..."
+          echo "🔥 Running MobSF iOS security scan..."
+          
+          # JSON результат (для анализа)
           mobsfscan . --type ios --json -o results.json
+          
+          # HTML отчет (для людей)
+          mobsfscan . --type ios --html -o report.html
+          
+          # Краткое резюме в логи
           echo ""
-          echo "=== RESULTS ==="
-          cat results.json
+          echo "========== QUICK SUMMARY =========="
+          python3 -c "
+import json
+with open('results.json') as f:
+    data = json.load(f)
+    results = data.get('results', {})
+    total_issues = len([v for v in results.values() if 'files' in v])
+    print(f'Total issue types found: {total_issues}')
+    for rule, info in results.items():
+        if 'files' in info:
+            severity = info.get('metadata', {}).get('severity', 'UNKNOWN')
+            files_cnt = len(info.get('files', []))
+            print(f'  [{severity}] {rule}: {files_cnt} occurrence(s)')
+"
+      
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobsf-reports
+          path: |
+            results.json
+            report.html
