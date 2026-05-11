@@ -1,25 +1,9 @@
-name: CI/CD Security Pipeline
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-
-  test:
-    runs-on: self-hosted
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Say hello
-        run: echo "Hello from Cloud.ru server!"
-
   semgrep:
     runs-on: self-hosted
     container:
       image: semgrep/semgrep
+      volumes:
+        - .semgrep/rules:/semgrep-rules
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -30,7 +14,7 @@ jobs:
           semgrep scan \
             --config auto \
             --config p/swift \
-            --config .semgrep/rules \
+            --config /semgrep-rules \
             --sarif \
             --output semgrep.sarif \
             --verbose \
