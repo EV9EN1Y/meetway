@@ -39,15 +39,17 @@ jobs:
             --max-target-bytes 0 \
             --no-git-ignore
           
-          # Устанавливаем jq и выводим результаты
-          apt-get update && apt-get install -y jq
+          # Показываем результаты прямо из SARIF-файла вручную
+          echo "==== VULNERABILITIES FOUND ===="
+          cat semgrep.sarif | grep -E '"ruleId"|"uri"|"startLine"|"text"' | head -50
+          echo "==== END OF RESULTS ===="
           
-          if [ -f semgrep.sarif ] && [ "$(cat semgrep.sarif | jq '.runs[0].results | length')" -gt 0 ]; then
-            echo "==== VULNERABILITIES FOUND ===="
-            cat semgrep.sarif | jq -r '.runs[0].results[] | "Rule: \(.ruleId)\nFile: \(.locations[0].physicalLocation.artifactLocation.uri)\nLine: \(.locations[0].physicalLocation.region.startLine)\nMessage: \(.message.text)\n---"'
+          # Проверяем, есть ли уязвимости
+          if grep -q '"ruleId"' semgrep.sarif; then
+            echo "❌ Security issues found! Failing the build."
             exit 1
           else
-            echo "No vulnerabilities found"
+            echo "✅ No security issues found"
           fi
       - name: Upload SARIF results
         uses: actions/upload-artifact@v4
