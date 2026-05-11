@@ -1,0 +1,16 @@
+rules:
+  - id: yandex-api-key-pattern
+    pattern-regex: "[a-f0-9]{32}"
+    message: "Обнаружена строка, похожая на API-ключ (32 hex символа)"
+    languages:
+      - swift
+    severity: WARNING
+
+  - id: large-byte-array
+    pattern-regex: "\\[[0-9]{2,3}(,\\s*[0-9]{2,3}){8,}\\]"
+    message: "Обнаружен массив целых чисел, похожий на обфусцированные строки"
+    languages:
+      - swift
+    severity: WARNING
+    metadata:
+      description: "Возможно, это обфусцированные URL, ключи или шелл-код. Проверь вручную"
