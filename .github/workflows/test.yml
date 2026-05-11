@@ -24,7 +24,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
       - name: Run Semgrep
-        run: semgrep scan --config auto --config p/swift --sarif --output semgrep.sarif --verbose --max-target-bytes 0 --max-log-list-entries 0
+        run: semgrep scan --config p/security-audit --config p/swift --sarif --output semgrep.sarif --verbose --max-target-bytes 0 --max-log-list-entries 0
       - name: Upload SARIF as artifact
         uses: actions/upload-artifact@v4
         with:
