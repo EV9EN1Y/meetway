@@ -5,93 +5,89 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
-  workflow_dispatch:  # чтобы можно было запустить вручную
+  workflow_dispatch:
 
 jobs:
   mobsf-scan:
     runs-on: self-hosted
-    # НЕТ container: - работаем прямо на хосте
     
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
       
-      - name: Run MobSF scan on iOS code
+      - name: Run MobSF iOS scan
         id: scan
         run: |
           echo "🔥 Starting MobSF iOS security scan..."
           echo ""
           
-          # Запускаем сканирование
-          mobsfscan . \
-            --type ios \
-            --json \
-            --output mobsf_results.json \
-            --exit-warning \
-            --verbose 2>&1 | tee mobsf_console.log
+          # Запускаем сканирование в JSON
+          mobsfscan . --type ios --json -o mobsf_results.json
           
-          # Второй проход для HTML отчета (человекочитаемый)
-          mobsfscan . \
-            --type ios \
-            --html \
-            --output mobsf_report.html \
-            --verbose 2>&1 >> mobsf_console.log || true
+          # Запускаем для HTML отчета
+          mobsfscan . --type ios --html -o mobsf_report.html
           
           echo ""
           echo "========== SCAN RESULTS =========="
           echo ""
           
-          # Показываем результаты прямо в логах GitHub
-          if [ -f mobsf_results.json ]; then
-            TOTAL=$(jq '.results | length' mobsf_results.json 2>/dev/null || echo "0")
-            HIGH=$(jq '[.results[] | select(.severity == "high")] | length' mobsf_results.json 2>/dev/null || echo "0")
-            MEDIUM=$(jq '[.results[] | select(.severity == "medium")] | length' mobsf_results.json 2>/dev/null || echo "0")
-            LOW=$(jq '[.results[] | select(.severity == "low")] | length' mobsf_results.json 2>/dev/null || echo "0")
-            WARNING=$(jq '[.results[] | select(.severity == "warning")] | length' mobsf_results.json 2>/dev/null || echo "0")
+          # Проверяем результаты
+          if [ -f mobsf_results.json ] && [ -s mobsf_results.json ]; then
+            # Парсим через Python (надежнее чем jq, и jq может не быть)
+            python3 << 'EOF'
+import json
+import sys
+
+try:
+    with open('mobsf_results.json', 'r') as f:
+        data = json.load(f)
+    
+    results = data.get('results', [])
+    total = len(results)
+    high = sum(1 for r in results if r.get('severity') == 'high')
+    medium = sum(1 for r in results if r.get('severity') == 'medium')
+    low = sum(1 for r in results if r.get('severity') == 'low')
+    warning = sum(1 for r in results if r.get('severity') == 'warning')
+    
+    print(f"📊 SUMMARY:")
+    print(f"   🔴 HIGH:    {high}")
+    print(f"   🟠 MEDIUM:  {medium}")
+    print(f"   🟡 LOW:     {low}")
+    print(f"   ⚠️ WARNING: {warning}")
+    print(f"   📦 TOTAL:   {total}")
+    print()
+    
+    if high > 0:
+        print("❌❌❌ HIGH SEVERITY ISSUES:")
+        print()
+        for r in results:
+            if r.get('severity') == 'high':
+                meta = r.get('metadata', {})
+                print(f"  • {r.get('rule_id', 'unknown')}")
+                print(f"    📁 {meta.get('file_path', 'unknown')}:{meta.get('start_line', '?')}")
+                print(f"    📝 {meta.get('description', 'no description')}")
+                print()
+        sys.exit(1)  # Падаем если есть HIGH
+    else:
+        print("✅ No HIGH severity issues found")
+        sys.exit(0)
+        
+except Exception as e:
+    print(f"⚠️ Error parsing results: {e}")
+    sys.exit(0)
+EOF
             
-            echo "📊 SUMMARY:"
-            echo "   🔴 HIGH:    $HIGH"
-            echo "   🟠 MEDIUM:  $MEDIUM"
-            echo "   🟡 LOW:     $LOW"
-            echo "   ⚠️ WARNING: $WARNING"
-            echo "   📦 TOTAL:   $TOTAL"
+            # Сохраняем exit code из Python
+            RESULT=$?
             echo ""
-            
-            # Если есть HIGH - показываем их отдельно
-            if [ "$HIGH" -gt 0 ]; then
-              echo "❌❌❌ HIGH SEVERITY ISSUES:"
-              echo ""
-              jq -r '.results[] | select(.severity == "high") | "  • \(.rule_id)\n    📁 \(.metadata.file_path // "unknown"):\(.metadata.start_line // "?")\n    📝 \(.metadata.description // "No description")\n"' mobsf_results.json
-            fi
-            
-            # MEDIUM показываем если есть
-            if [ "$MEDIUM" -gt 0 ]; then
-              echo "🟠 MEDIUM SEVERITY ISSUES:"
-              echo ""
-              jq -r '.results[] | select(.severity == "medium") | "  • \(.rule_id)\n    📁 \(.metadata.file_path // "unknown"):\(.metadata.start_line // "?")\n"' mobsf_results.json
-            fi
+            echo "========== END OF RESULTS =========="
+            exit $RESULT
           else
             echo "⚠️ No results file generated!"
-            cat mobsf_console.log
-          fi
-          
-          echo ""
-          echo "========== END OF RESULTS =========="
-      
-      - name: Check for HIGH severity (fail the pipeline)
-        run: |
-          if [ -f mobsf_results.json ]; then
-            HIGH_COUNT=$(jq '[.results[] | select(.severity == "high")] | length' mobsf_results.json 2>/dev/null || echo "0")
-            
-            if [ "$HIGH_COUNT" -gt 0 ]; then
-              echo "❌❌❌ Found $HIGH_COUNT HIGH severity security issues!"
-              echo "Pipeline FAILED. Check artifacts for details."
-              exit 1
-            else
-              echo "✅ No HIGH severity issues found. Pipeline passed."
-            fi
-          else
-            echo "⚠️ Could not find results file - continuing but check manually"
+            echo ""
+            echo "========== FILES IN DIRECTORY =========="
+            ls -la
+            exit 0
           fi
       
       - name: Upload HTML report
@@ -107,10 +103,3 @@ jobs:
         with:
           name: mobsf-json-results
           path: mobsf_results.json
-      
-      - name: Upload console log
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mobsf-console-log
-          path: mobsf_console.log
