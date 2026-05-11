@@ -6,21 +6,6 @@ on:
   pull_request:
     branches: [ main ]
 
-permissions:
-  actions: write
-  checks: write
-  contents: read
-  deployments: write
-  id-token: write
-  issues: write
-  discussions: write
-  packages: write
-  pages: write
-  pull-requests: write
-  repository-projects: write
-  security-events: write
-  statuses: write
-
 jobs:
 
   test:
@@ -40,7 +25,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Run Semgrep
         run: semgrep scan --config auto --sarif --output semgrep.sarif
-      - name: Upload results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v4
+      - name: Upload SARIF as artifact
+        uses: actions/upload-artifact@v4
         with:
-          sarif_file: semgrep.sarif
+          name: semgrep-results
+          path: semgrep.sarif
