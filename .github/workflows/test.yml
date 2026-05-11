@@ -23,10 +23,24 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      - name: Run Semgrep
-        run: semgrep scan --config p/security-audit --config p/swift --sarif --output semgrep.sarif --verbose --max-target-bytes 0 --max-log-list-entries 0
-      - name: Upload SARIF as artifact
+      - name: Run Semgrep with full logging
+        run: |
+          semgrep scan \
+            --config auto \
+            --config p/swift \
+            --sarif \
+            --output semgrep.sarif \
+            --verbose \
+            --max-target-bytes 0 \
+            --no-git-ignore \
+            2>&1 | tee semgrep-full.log
+      - name: Upload SARIF results
         uses: actions/upload-artifact@v4
         with:
           name: semgrep-results
           path: semgrep.sarif
+      - name: Upload full scan log
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-full-log
+          path: semgrep-full.log
