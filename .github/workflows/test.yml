@@ -20,11 +20,13 @@ jobs:
     runs-on: self-hosted
     container:
       image: semgrep/semgrep
-      volumes:
-        - .semgrep/rules:/semgrep-rules
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+      - name: Copy custom rules into container
+        run: |
+          mkdir -p /semgrep-rules
+          cp -r .semgrep/rules/* /semgrep-rules/
       - name: Run Semgrep with full logging
         env:
           SEMGREP_TIMEOUT: "30"
