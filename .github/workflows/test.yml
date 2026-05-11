@@ -6,10 +6,6 @@ on:
   pull_request:
     branches: [ main ]
 
-permissions:
-  contents: read
-  security-events: write
-
 jobs:
 
   test:
@@ -24,12 +20,21 @@ jobs:
     runs-on: self-hosted
     container:
       image: semgrep/semgrep
+    permissions:
+      security-events: write
+      contents: read
+    env:
+      GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PAT_TOKEN }}
       - name: Run Semgrep
         run: semgrep scan --config auto --sarif --output semgrep.sarif
       - name: Upload results to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: semgrep.sarif
+        env:
+          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
