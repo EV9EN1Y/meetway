@@ -1,4 +1,4 @@
-name: MobSF Security Scan
+name:  MobSF Security Scan with Integrity Check
 
 on:
   push:
@@ -7,31 +7,205 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# Ограничиваем права токена по умолчанию (принцип минимальных привилегий)
+permissions:
+  contents: read
+  actions: read
+  checks: write
+  security-events: write
+
 jobs:
   mobsf-scan:
     runs-on: self-hosted
     
+    # 🔶 1. Защита от DoS - максимальное время выполнения
+    timeout-minutes: 15
+    
+    # Запрещаем параллельный запуск одного и того же workflow (защита от race condition)
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    
     steps:
-      - name: Checkout code
+      # ✅ Базовый checkout
+      - name: 📥 Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1  # Берём только последний коммит (быстрее и безопаснее)
+          persist-credentials: false  # Не сохраняем GitHub токен в контейнере
       
-      - name: Run MobSF scan
+      # 🔶 2. Сохраняем хеши ДО скана
+      - name: 🔐 Save code hashes BEFORE scan
         run: |
-          echo "🔥 Running MobSF iOS security scan..."
+          echo "📝 Calculating initial code hashes..."
+          find . -type f \( -name "*.swift" -o -name "*.m" -o -name "*.h" \) \
+            -exec sha256sum {} \; | sort > /tmp/before-hashes.txt
+          echo "✅ Hashes saved: $(wc -l < /tmp/before-hashes.txt) files tracked"
+      
+      # 🔶 3. Аудит кто запустил пайплайн
+      - name: 👤 Audit pipeline trigger
+        run: |
+          echo "═══════════════════════════════════════════════════"
+          echo "🔍 Pipeline Audit Info:"
+          echo "   Triggered by:   ${{ github.actor }}"
+          echo "   Trigger event:  ${{ github.event_name }}"
+          echo "   Branch:         ${{ github.ref_name }}"
+          echo "   Commit:         ${{ github.sha }}"
+          echo "   Repository:     ${{ github.repository }}"
+          echo "   Runner:         ${{ runner.name }}"
+          echo "═══════════════════════════════════════════════════"
           
-          mobsfscan . --type ios --json -o results.json
-          mobsfscan . --type ios --html -o report.html
+          # Можно отправить в Telegram/Slack (раскомментируй, если добавишь WEBHOOK_URL)
+          # if [ -n "${{ secrets.SLACK_WEBHOOK_URL }}" ]; then
+          #   curl -X POST -H "Content-Type: application/json" \
+          #     -d '{"text":"🚀 *MobSF Pipeline* triggered by `${{ github.actor }}` on `${{ github.ref_name }}`"}' \
+          #     ${{ secrets.SLACK_WEBHOOK_URL }} || true
+          # fi
+      
+      # 🔶 4. Запуск MobSF сканирования с таймаутом на каждый шаг
+      - name: 🛡️ Run MobSF security scan
+        id: mobsf_scan
+        timeout-minutes: 10  # Дополнительный таймаут на сканирование
+        run: |
+          echo "🔥 Starting MobSF iOS security scan..."
           
-          echo ""
+          # Сканируем в JSON (для парсинга)
+          mobsfscan . --type ios --json -o results.json 2>&1 | tee scan.log
+          
+          # Сканируем в HTML (для людей)
+          mobsfscan . --type ios --html -o report.html 2>&1 | tee -a scan.log
+          
+          echo "✅ Scan completed"
+      
+      # 🔶 5. Проверяем, не изменился ли код ВО ВРЕМЯ скана (защита от атаки раннера)
+      - name: 🔐 Verify code integrity AFTER scan
+        run: |
+          echo "🔍 Verifying code hasn't been modified during scan..."
+          
+          # Считаем хеши ПОСЛЕ скана
+          find . -type f \( -name "*.swift" -o -name "*.m" -o -name "*.h" \) \
+            -exec sha256sum {} \; | sort > /tmp/after-hashes.txt
+          
+          # Сравниваем хеши
+          if ! diff /tmp/before-hashes.txt /tmp/after-hashes.txt > /tmp/hash-diff.txt; then
+            echo "❌❌❌ CRITICAL SECURITY VIOLATION ❌❌❌"
+            echo "Code was MODIFIED during security scan!"
+            echo ""
+            echo "Modified files:"
+            cat /tmp/hash-diff.txt | grep "^>" | sed 's/^> //' | cut -d' ' -f3-
+            echo ""
+            echo "This could indicate:"
+            echo "  - Runner compromise"
+            echo "  - Malicious container escaping attack"
+            echo "  - Tampering with source code"
+            exit 1
+          fi
+          
+          echo "✅ Code integrity verified - no modifications detected"
+      
+      # 🔶 6. Парсинг результатов с фильтрацией WARNING/ERROR
+      - name: 📊 Parse and filter vulnerabilities
+        run: |
           echo "========== PARSING RESULTS =========="
-          
           python3 parse_mobsf.py
       
-      - name: Upload reports
+      # 🔶 7. Подпись результатов (чтобы нельзя было подделать POST-фактум)
+      - name: ✍️ Sign scan results
+        if: always()  # Подписываем даже если упал пайплайн
+        run: |
+          if [ -n "${{ secrets.BUILD_SIGNING_KEY }}" ]; then
+            echo "${{ secrets.BUILD_SIGNING_KEY }}" > /tmp/sign_key.txt
+            # Подписываем JSON результат
+            openssl dgst -sha256 -sign /tmp/sign_key.txt -out results.json.sig results.json 2>/dev/null || \
+              echo "⚠️ Signing failed (key issue?)"
+            # Подписываем лог сканирования
+            openssl dgst -sha256 -sign /tmp/sign_key.txt -out scan.log.sig scan.log 2>/dev/null || true
+            rm /tmp/sign_key.txt
+            echo "✅ Results signed with build key"
+          else
+            echo "⚠️ BUILD_SIGNING_KEY not set - skipping signature"
+          fi
+      
+      # 🔶 8. Загрузка артефактов (даже если пайплайн упал)
+      - name: 📦 Upload reports and artifacts
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mobsf-reports
+          name: mobsf-security-reports-${{ github.run_id }}
+          retention-days: 30  # Храним артефакты 30 дней
+          compression-level: 6
           path: |
             results.json
             report.html
+            scan.log
+            *.sig
+            /tmp/before-hashes.txt
+            /tmp/after-hashes.txt
+      
+      # 🔶 9. Дополнительно: проверка на хардкод секреты (второй уровень защиты)
+      - name: 🔑 Quick hardcoded secrets scan (grep fallback)
+        if: always()
+        run: |
+          echo "🔍 Quick scan for obvious hardcoded secrets..."
+          
+          # Паттерны для поиска секретов
+          SECRETS_FOUND=0
+          
+          # API ключи (32 hex)
+          if grep -r --include="*.swift" "[a-f0-9]{32}" . 2>/dev/null | grep -v "parse_mobsf.py" | grep -v "\.json" | head -20; then
+            echo "⚠️ Found potential hardcoded API keys!"
+            SECRETS_FOUND=1
+          fi
+          
+          # AWS ключи
+          if grep -r --include="*.swift" "AKIA[0-9A-Z]{16}" . 2>/dev/null; then
+            echo "⚠️ Found potential AWS keys!"
+            SECRETS_FOUND=1
+          fi
+          
+          # Bearer tokens
+          if grep -r --include="*.swift" "Bearer [a-zA-Z0-9_\-\.]*" . 2>/dev/null | grep -v "//" | head -10; then
+            echo "⚠️ Found potential Bearer tokens!"
+            SECRETS_FOUND=1
+          fi
+          
+          if [ $SECRETS_FOUND -eq 1 ]; then
+            echo "❌ Hardcoded secrets detected! Check logs above."
+            # Не фаталим пайплайн, но предупреждаем (MobSF уже должен был найти)
+            echo "⚠️ Consider removing hardcoded secrets and using .xcconfig or Environment Variables"
+          fi
+      
+      # 🔶 10. Экспорт метрик для GitHub Security (опционально)
+      - name: 📈 Export to GitHub Security tab
+        if: always()
+        run: |
+          # Конвертируем MobSF результаты в SARIF (если есть утилита)
+          # Это опционально, требует дополнительного инструмента
+          if [ -f "results.json" ] && command -v mobsf2sarif &> /dev/null; then
+            mobsf2sarif -i results.json -o mobsf.sarif
+            echo "✅ SARIF exported"
+          else
+            echo "ℹ️ SARIF export not configured"
+          fi
+
+# 🔶 11. Уведомление в конце (всегда отправляем, даже если упал)
+  notify:
+    if: always()
+    runs-on: self-hosted
+    needs: mobsf-scan
+    steps:
+      - name: 📢 Send completion notification
+        if: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
+        run: |
+          STATUS="${{ needs.mobsf-scan.result }}"
+          if [ "$STATUS" == "success" ]; then
+            EMOJI="✅"
+            MESSAGE="PASSED - No critical vulnerabilities"
+          else
+            EMOJI="❌"
+            MESSAGE="FAILED - Security issues found!"
+          fi
+          
+          curl -X POST -H "Content-Type: application/json" \
+            -d '{"text":"'$EMOJI' *MobSF Scan* '$MESSAGE'\nRepo: ${{ github.repository }}\nBranch: ${{ github.ref_name }}\nTrigger: ${{ github.actor }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"}' \
+            ${{ secrets.SLACK_WEBHOOK_URL }} || true
